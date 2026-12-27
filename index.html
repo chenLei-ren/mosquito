@@ -304,14 +304,29 @@ const poster = new THREE.Mesh(new THREE.PlaneGeometry(2.0,2.0), new THREE.MeshBa
 poster.position.set(-4.9,6.4,-5.95); poster.rotation.z=-.04; scene.add(poster);
 
 // 桌面 + 桌腿
-scene.add(box(10,.26,3.4, mat(0x7c583f), 3,2.6,0));
+// 人体工学缺口桌：主桌板 + 右侧前伸翼，老杜坐在缺口里不会穿进桌板
+scene.add(box(10,.26,2.0, mat(0x7c583f), 3,2.6,-.72));       // 主桌板 z -1.72..0.28
+scene.add(box(7.2,.26,1.44,mat(0x7c583f), 4.4,2.6,1.0));    // 右侧前翼 x 0.8..8, z .28..1.72
+scene.add(box(.4,.26,1.44, mat(0x7c583f),-1.8,2.6,1.0));    // 左侧小翼 x -2..-1.6
 scene.add(box(.28,2.5,.28,mat(0x5c402e),-1.5,1.25,-1.2));
 scene.add(box(.28,2.5,.28,mat(0x5c402e), 7.5,1.25,-1.2));
-scene.add(box(.28,2.5,.28,mat(0x5c402e),-1.5,1.25, 1.2));
+scene.add(box(.28,2.5,.28,mat(0x5c402e),-1.85,1.25, 1.2));
 scene.add(box(.28,2.5,.28,mat(0x5c402e), 7.5,1.25, 1.2));
 // 键盘鼠标
-scene.add(box(2.2,.1,.75,mat(0x1e293b), .3,2.78,.95));
-scene.add(box(.28,.12,.45,mat(0x334155), 2.0,2.78,.95));
+const ELBOW_LOCAL=new THREE.Vector3(-2.96,3.08,-.12);
+function setHandWorld(wx,wy,wz){
+  gamerRig.updateMatrixWorld(true);
+  const p=gamerRig.worldToLocal(new THREE.Vector3(wx,wy,wz));
+  const dv=p.clone().sub(ELBOW_LOCAL);
+  if(dv.length()>1.95) dv.setLength(1.95);   // 限制在真实臂长内，杜绝橡皮手臂穿模
+  handGroup.position.copy(ELBOW_LOCAL).add(dv);
+}
+const gamerRig=new THREE.Group(); gamerRig.position.set(-1.806,0,-1.086); gamerRig.rotation.y=2.45; scene.add(gamerRig);
+gamerRig.add(box(1.65,.1,.7,mat(0x1e293b),-2.4,2.78,.7));
+const keyCaps=[];
+for(let r=0;r<3;r++)for(let c=0;c<10;c++){const k=box(.12,.045,.13,mat(0x334155),-3.05+c*.145,2.845,.47+r*.2);gamerRig.add(k);keyCaps.push(k);}
+gamerRig.add(box(.34,.03,.55,mat(0x1e293b),-1.4,2.74,.7));
+gamerRig.add(box(.22,.12,.34,mat(0x334155),-1.4,2.82,.7));
 
 // 台灯
 scene.add(box(.12,2.2,.12,mat(0x94a3b8,{metalness:.6}),8.1,3.7,-1.5));
@@ -331,25 +346,40 @@ ember.position.set(-6.75,2.3,.05); scene.add(ember);
 const smokeZoneMesh = box(2.0,4.0,1.8, new THREE.MeshBasicMaterial({color:0x86efac,transparent:true,opacity:.045,depthWrite:false}), -7.2,4.3,0);
 scene.add(smokeZoneMesh);
 
-/* ---------------- 显示器（实时紫条花屏） ---------------- */
-scene.add(box(.42,.7,.42,mat(0x334155),1.1,3.15,-.8));
-scene.add(box(1.5,.1,.9,mat(0x475569),1.1,2.82,-.8));
-scene.add(box(3.5,2.4,.3,mat(0x0f172a),1.1,4.7,-.8));
+/* ---------------- 显示器（实时紫条花屏 · 斜角朝向老杜） ---------------- */
+const monitorRig=new THREE.Group(); monitorRig.position.set(1.318,4.7,-1.595); monitorRig.rotation.y=2.45+Math.PI; scene.add(monitorRig);
+monitorRig.add(box(.42,.7,.42,mat(0x334155),0,-1.55,0));
+monitorRig.add(box(1.5,.1,.9,mat(0x475569),0,-1.88,0));
+monitorRig.add(box(3.5,2.4,.3,mat(0x0f172a),0,0,0));
 const monCanvas=document.createElement('canvas'); monCanvas.width=512; monCanvas.height=320;
 const monCtx=monCanvas.getContext('2d');
 const monTex=new THREE.CanvasTexture(monCanvas); monTex.encoding=THREE.sRGBEncoding;
 const screen=new THREE.Mesh(new THREE.PlaneGeometry(3.2,2.05), new THREE.MeshBasicMaterial({map:monTex}));
-screen.position.set(1.1,4.72,-.635); scene.add(screen);
+screen.position.set(0,.02,.165); monitorRig.add(screen);
 let lastDrawnGpu=-1;
 function drawMonitor(){
   const g=monCtx,w=512,h=320;
   const gr=g.createLinearGradient(0,0,0,h); gr.addColorStop(0,'#121b36'); gr.addColorStop(1,'#1e1b4b');
   g.fillStyle=gr; g.fillRect(0,0,w,h);
   if(gpu<1){
-    g.fillStyle='rgba(94,234,212,.85)'; g.font='bold 26px monospace'; g.textAlign='center';
-    g.fillText('SYSTEM OK · 60 FPS',w/2,66);
-    g.fillStyle='rgba(148,163,184,.7)'; g.font='20px monospace'; g.fillText('RTX ???  · 待机中',w/2,118);
-    g.fillStyle='rgba(94,234,212,.55)'; g.fillRect(w/2-60,150,120,12);
+    // 老杜正在打的游戏画面（动态准星、敌人、血条、帧率）
+    const sky=g.createLinearGradient(0,0,0,h); sky.addColorStop(0,'#0e2a47'); sky.addColorStop(.55,'#1c3f5e'); sky.addColorStop(.56,'#2d3b34'); sky.addColorStop(1,'#1a2420');
+    g.fillStyle=sky; g.fillRect(0,0,w,h);
+    for(let i=0;i<5;i++){ const bx=((i*137+playTime*38)%w), bw=50+i*8;
+      g.fillStyle='#243b3a'; g.fillRect(bx,150,bw,h-150); }
+    g.fillStyle='#ef4444'; g.fillRect(24,24,130,12);
+    g.fillStyle='#22c55e'; g.fillRect(24,24,130*(.4+.3*Math.sin(playTime*2)),12);
+    g.fillStyle='#e2e8f0'; g.font='bold 18px monospace'; g.textAlign='left';
+    g.fillText('BOSS: 毁灭博士?  HP  '+Math.floor(60+40*Math.sin(playTime*1.7))+'%',24,66);
+    g.fillStyle='#ffd166'; g.fillText('SCORE '+Math.floor(playTime*1370),24,h-24);
+    g.fillStyle='rgba(94,234,212,.8)'; g.textAlign='right'; g.fillText('144 FPS',w-24,40);
+    const cx=w/2+Math.sin(playTime*2.1)*55, cy=h/2+Math.cos(playTime*1.6)*32;
+    g.strokeStyle='#5eead4'; g.lineWidth=3; g.beginPath(); g.arc(cx,cy,18,0,7); g.stroke();
+    g.beginPath(); g.moveTo(cx-28,cy); g.lineTo(cx-10,cy); g.moveTo(cx+10,cy); g.lineTo(cx+28,cy);
+    g.moveTo(cx,cy-28); g.lineTo(cx,cy-10); g.moveTo(cx,cy+10); g.lineTo(cx,cy+28); g.stroke();
+    for(let i=0;i<3;i++){ const ex=(w/2+Math.sin(playTime*1.3+i*2)*110), ey=(h/2+Math.cos(playTime*1.8+i)*55);
+      g.fillStyle='#f97316'; g.fillRect(ex-12,ey-12,24,24);
+      g.fillStyle='#0f172a'; g.fillRect(ex-6,ey-6,12,12); }
   } else {
     const n=Math.floor(gpu/2);
     for(let i=0;i<n;i++){
@@ -410,6 +440,52 @@ const cpuFan=new THREE.Group(); cpuFan.position.set(6.7,5.5,-.4);
 cpuFan.add(new THREE.Mesh(new THREE.CylinderGeometry(.52,.52,.12,20),mat(0x334155)));
 for(let i=0;i<5;i++){ const b=box(.12,.06,.42,mat(0xfb923c,{emissive:0x7c2d12})); b.rotation.y=i*Math.PI*2/5; b.position.set(Math.cos(i*1.256)*.22,.08,Math.sin(i*1.256)*.22); cpuFan.add(b); }
 caseGroup.add(cpuFan);
+// === 完整主机内部：主板 / 内存 / 电源 / 固态 / 机箱风扇 / 线缆 / RGB ===
+// 主板（贴在机箱背板，朝向侧透玻璃）
+caseGroup.add(box(2.65,3.45,.06,mat(0x14213a),6.0,4.6,-1.44));
+caseGroup.add(box(.42,.52,.07,mat(0x334155,{metalness:.6}),7.1,4.15,-1.36)); // 芯片组散热片
+caseGroup.add(box(.28,.85,.06,mat(0x475569,{metalness:.7}),7.15,5.3,-1.36)); // I/O 挡板
+for(let i=0;i<6;i++) caseGroup.add(box(.06,.06,.06,mat(0x94a3b8,{metalness:.7}),5.2+i*.18,4.55,-1.34)); // 电容
+// 内存条 ×4（带 RGB 灯条）
+for(let i=0;i<4;i++){
+  const rx=5.15+i*.19;
+  caseGroup.add(box(.09,1.15,.28,mat(0x1e293b),rx,5.4,-1.18));
+  caseGroup.add(box(.09,.08,.3,new THREE.MeshBasicMaterial({color:[0x22d3ee,0xa855f7,0xf472b6,0x34d399][i]}),rx,6.0,-1.18));
+}
+// M.2 固态硬盘
+caseGroup.add(box(1.0,.12,.06,mat(0x0f172a),5.85,4.72,-1.32));
+caseGroup.add(box(.62,.06,.07,mat(0x38bdf8,{emissive:0x0369a1}),5.85,4.72,-1.28));
+// CPU 底座与热管
+caseGroup.add(box(1.15,1.15,.12,mat(0x1e293b,{metalness:.5}),6.7,5.5,-1.32));
+for(let i=0;i<3;i++) caseGroup.add(box(.06,.06,.8,mat(0xd97706,{metalness:.8}),6.35+i*.32,5.5,-.95));
+// 电源（底部独立舱位 + 风扇网）
+caseGroup.add(box(1.5,.42,2.3,mat(0x111827,{metalness:.4}),6.55,2.96,-.1));
+const psuFan=new THREE.Mesh(new THREE.CylinderGeometry(.28,.28,.04,16),mat(0x334155));
+psuFan.rotation.x=Math.PI/2; psuFan.position.set(6.55,2.96,1.08); caseGroup.add(psuFan);
+// 机箱进/排风扇（带 RGB 光圈）
+const caseFans=[];
+for(const fx of [5.35,6.65]){
+  const fg=new THREE.Group(); fg.position.set(fx,5.75,1.35);
+  fg.add(new THREE.Mesh(new THREE.TorusGeometry(.42,.045,8,20),new THREE.MeshBasicMaterial({color:0x38bdf8})));
+  fg.add(new THREE.Mesh(new THREE.CylinderGeometry(.36,.36,.05,16),mat(0x1e293b)));
+  for(let i=0;i<5;i++){const b=box(.08,.04,.3,mat(0x64748b));b.rotation.y=i*1.256;b.position.set(Math.cos(i*1.256)*.16,.04,Math.sin(i*1.256)*.16);fg.add(b);}
+  caseGroup.add(fg); caseFans.push(fg);
+}
+// 供电线束（电源线、显卡 12VHPWR、SATA 线）
+const cableMat=mat(0x0f172a), cableRed=mat(0x991b1b);
+for(let i=0;i<3;i++){
+  const c=box(.05,.05,1.05,i===1?cableRed:cableMat,7.18,5.95-i*.22,-.55);
+  c.rotation.x=.35+i*.12; caseGroup.add(c);
+}
+const gpuPower=box(.06,.06,.9,cableRed,6.3,4.35,-.75); gpuPower.rotation.x=-.45; caseGroup.add(gpuPower);
+// RGB 灯带
+caseGroup.add(box(.06,.06,2.8,new THREE.MeshBasicMaterial({color:0xa855f7}),4.66,6.32,0));
+caseGroup.add(box(2.7,.06,.06,new THREE.MeshBasicMaterial({color:0x22d3ee}),6.0,6.32,1.42));
+// 显卡型号铭牌（幽默）
+const gpuTag=canvasTex(256,64,(g,w,h)=>{g.fillStyle='#0f172a';g.fillRect(0,0,w,h);
+  g.fillStyle='#f0abfc';g.font='bold 28px monospace';g.textAlign='center';g.fillText('RTX 我全花钱买的',w/2,42);});
+const gpuBadge=new THREE.Mesh(new THREE.PlaneGeometry(1.5,.32),new THREE.MeshBasicMaterial({map:gpuTag}));
+gpuBadge.position.set(6.0,3.9,1.12); caseGroup.add(gpuBadge);
 // 文字标记 sprite
 function labelSprite(text, color='#5eead4', scale=1.6){
   const t=canvasTex(256,64,(g,w,h)=>{
@@ -425,40 +501,146 @@ const shortLabel=labelSprite('⚡ PCIe 短路区','#f0abfc',2.1); shortLabel.pos
 const heatLabel=labelSprite('🔥 热源','#fb923c',1.3); heatLabel.position.set(6.7,6.15,-.4); scene.add(heatLabel);
 const caseLabel=labelSprite('机箱 · 侧透','#94a3b8',1.7); caseLabel.position.set(6.0,6.95,0); scene.add(caseLabel);
 
-/* ---------------- 3D NPC 老杜 ---------------- */
-const npcGroup=new THREE.Group(); scene.add(npcGroup);
-const chair=box(1.5,.18,1.4,mat(0x1e293b),-2.4,2.1,-.8); npcGroup.add(chair);
-npcGroup.add(box(.2,1.7,.2,mat(0x334155),-2.4,1.15,-.8));
-const bodyMesh=box(1.25,1.85,.9,mat(0x2563eb),-2.4,3.1,-.85); npcGroup.add(bodyMesh);
-const headMesh=new THREE.Mesh(new THREE.SphereGeometry(.58,20,16), mat(0xf1c27d)); headMesh.position.set(-2.4,4.55,-.85); npcGroup.add(headMesh);
-const hair=new THREE.Mesh(new THREE.SphereGeometry(.6,20,12,0,Math.PI*2,0,Math.PI*.52), mat(0x1e293b));
-hair.position.set(-2.4,4.6,-.85); npcGroup.add(hair);
-const eyeL=new THREE.Mesh(new THREE.SphereGeometry(.095,10,8), new THREE.MeshBasicMaterial({color:0x0f172a}));
-const eyeR=eyeL.clone(); eyeL.position.set(-2.6,4.58,-.32); eyeR.position.set(-2.2,4.58,-.32); npcGroup.add(eyeL,eyeR);
-const maskMesh=box(1.18,.42,.7,mat(0x94a3b8,{metalness:.7}),-2.4,4.5,-.5); maskMesh.visible=false; npcGroup.add(maskMesh);
-const capeMesh=box(1.7,2.0,.12,mat(0x7f1d1d),-2.4,3.0,-1.35); capeMesh.visible=false; npcGroup.add(capeMesh);
-// 手臂（吸血区）
-const armMesh=box(1.75,.3,.55,mat(0x2563eb),-.95,2.93,.15); npcGroup.add(armMesh);
-const forearm=box(.95,.26,.42,mat(0xf1c27d),-.35,2.93,.35); npcGroup.add(forearm);
-const feedFrame=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.6,.5,.9)),
-  new THREE.LineBasicMaterial({color:0x38bdf8}));
-feedFrame.position.set(-.7,2.93,.3); npcGroup.add(feedFrame);
-const feedLabel=labelSprite('🩸 可吸血','#38bdf8',1.5); feedLabel.position.set(-.7,3.45,.35); scene.add(feedLabel);
+/* ---------------- 3D NPC 老杜（精细双臂 + 五指 + 坐姿建模） ---------------- */
+const npcGroup=new THREE.Group(); gamerRig.add(npcGroup);
+const cyl=(rt,rb,h,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.CylinderGeometry(rt,rb,h,12),m);o.position.set(x,y,z);return o;};
+const sph=(r,m,x=0,y=0,z=0)=>{const o=new THREE.Mesh(new THREE.SphereGeometry(r,14,10),m);o.position.set(x,y,z);return o;};
+const skinMat=mat(0xf1c27d,{roughness:.62});
+const hoodieMat=mat(0x2563eb,{roughness:.78});
+const shoeMat=mat(0x1e293b,{roughness:.9});
+
+// 带五指的手掌（mirror 控制左右手拇指方向）
+function makeHand(mirror=1){
+  const g=new THREE.Group();
+  g.add(box(.26,.1,.24,skinMat,0,0,0));                 // 掌心
+  g.add(sph(.125,skinMat,-.12,0,0));                    // 手腕球
+  for(let i=0;i<4;i++){
+    const z=-.09+i*.06, len=.13+(i===1||i===2?.03:0);
+    const f1=box(len,.048,.045,skinMat,.13+len/2,0,z);
+    const f2=box(.075,.042,.04,skinMat,.13+len+.035,-.012,z);
+    g.add(f1,f2);
+  }
+  const th=box(.12,.05,.05,skinMat,.03,-.02,-.15*mirror); th.rotation.y=.55*mirror;
+  g.add(th);
+  g.rotation.y=-Math.PI/2;   // 手指朝局部 +Z（正前方键盘），修正 90° 歪手
+  return g;
+}
+
+// 人体工学椅：坐垫、靠背、头枕、扶手、五星脚轮
+npcGroup.add(box(1.05,.16,1.05,mat(0x1e293b),-2.4,2.08,-.8));
+npcGroup.add(box(1.02,1.35,.14,mat(0x273449),-2.4,2.85,-1.34));
+npcGroup.add(box(.62,.3,.14,mat(0x334155),-2.4,3.68,-1.34));
+npcGroup.add(box(.1,.1,.65,mat(0x475569),-3.0,2.6,-.8));
+npcGroup.add(box(.1,.1,.65,mat(0x475569),-1.8,2.6,-.8));
+npcGroup.add(cyl(.07,.07,1.75,mat(0x475569),-2.4,1.15,-.8));
+for(let i=0;i<5;i++){
+  const a=i*Math.PI*2/5;
+  const leg=box(.7,.06,.08,mat(0x334155),-2.4+Math.cos(a)*.35,.28,-.8+Math.sin(a)*.35);
+  leg.rotation.y=-a; npcGroup.add(leg);
+  npcGroup.add(sph(.08,mat(0x0f172a),-2.4+Math.cos(a)*.68,.2,-.8+Math.sin(a)*.68));
+}
+
+// 坐姿双腿与运动鞋（桌下可见）
+for(const s of [-1,1]){
+  const lx=-2.4+s*.3;
+  npcGroup.add(box(.36,.34,1.0,mat(0x334155),lx,1.92,-.3));
+  npcGroup.add(cyl(.16,.14,.95,mat(0x1e293b),lx,1.15,.14));
+  npcGroup.add(box(.34,.2,.62,shoeMat,lx,.22,.28));
+  npcGroup.add(box(.35,.06,.64,mat(0xf8fafc),lx,.1,.28));
+}
+
+// 躯干：连帽卫衣 + 帽子 + 拉链 + 口袋 + 胸前梗图
+const bodyMesh=box(1.28,1.82,.88,hoodieMat,-2.4,3.1,-.85); npcGroup.add(bodyMesh);
+npcGroup.add(sph(.42,hoodieMat,-2.4,3.9,-.85));
+npcGroup.add(cyl(.24,.28,.28,skinMat,-2.4,4.08,-.85));           // 脖子
+npcGroup.add(box(.06,1.45,.04,mat(0x94a3b8),-2.4,3.1,-.4));     // 拉链
+npcGroup.add(box(.72,.32,.06,mat(0x1d4ed8),-2.4,2.65,-.4));     // 口袋
+npcGroup.add(cyl(.022,.022,.32,mat(0xe2e8f0),-2.58,3.72,-.39)); // 抽绳
+npcGroup.add(cyl(.022,.022,.32,mat(0xe2e8f0),-2.22,3.72,-.39));
+npcchest: {
+  const ct=canvasTex(256,96,(g,w,h)=>{g.fillStyle='#0f172a';g.fillRect(0,0,w,h);
+    g.fillStyle='#f0abfc';g.font='bold 30px sans-serif';g.textAlign='center';g.fillText('我的显卡×n',w/2,58);});
+  const cp=new THREE.Mesh(new THREE.PlaneGeometry(.68,.24),new THREE.MeshBasicMaterial({map:ct}));
+  cp.position.set(-2.4,3.48,-.402); npcGroup.add(cp);
+}
+
+// 头部：脸、耳朵、鼻子、眉毛、眼睛、眼镜、乱发、汗滴、嘴巴
+const headMesh=sph(.56,skinMat,-2.4,4.58,-.85); npcGroup.add(headMesh);
+npcGroup.add(sph(.1,skinMat,-2.97,4.55,-.85));
+npcGroup.add(sph(.1,skinMat,-1.83,4.55,-.85));
+npcGroup.add(sph(.08,skinMat,-2.4,4.5,-.29));
+const hair=new THREE.Mesh(new THREE.SphereGeometry(.59,20,12,0,Math.PI*2,0,Math.PI*.54),mat(0x1e293b));
+hair.position.set(-2.4,4.62,-.85); npcGroup.add(hair);
+for(let i=0;i<5;i++){const tuft=new THREE.Mesh(new THREE.ConeGeometry(.1,.26,6),mat(0x1e293b));
+  tuft.position.set(-2.75+i*.17,5.12+(i%2)*.05,-.85+(i%2?.1:-.1));tuft.rotation.z=(i-2)*.18;npcGroup.add(tuft);}
+const browL=box(.22,.045,.05,mat(0x1e293b),-2.6,4.76,-.32);
+const browR=box(.22,.045,.05,mat(0x1e293b),-2.2,4.76,-.32);
+npcGroup.add(browL,browR);
+const eyeL=sph(.095,new THREE.MeshBasicMaterial({color:0x0f172a}),-2.6,4.6,-.32);
+const eyeR=sph(.095,new THREE.MeshBasicMaterial({color:0x0f172a}),-2.2,4.6,-.32);
+npcGroup.add(eyeL,eyeR);
+npcGroup.add(sph(.025,new THREE.MeshBasicMaterial({color:0xffffff}),-2.57,4.63,-.25));
+npcGroup.add(sph(.025,new THREE.MeshBasicMaterial({color:0xffffff}),-2.17,4.63,-.25));
+for(const ex of [-2.6,-2.2]){
+  const rim=new THREE.Mesh(new THREE.TorusGeometry(.15,.022,8,18),mat(0x334155,{metalness:.5}));
+  rim.position.set(ex,4.6,-.33); npcGroup.add(rim);
+}
+npcGroup.add(box(.14,.022,.022,mat(0x334155),-2.4,4.62,-.33));
+const mouthMesh=new THREE.Mesh(new THREE.TorusGeometry(.1,.022,6,12,Math.PI),mat(0x9a3412));
+mouthMesh.position.set(-2.4,4.32,-.32); mouthMesh.rotation.z=Math.PI; npcGroup.add(mouthMesh);
+const sweatDrop=sph(.055,new THREE.MeshBasicMaterial({color:0x38bdf8}),-1.9,4.78,-.55);
+sweatDrop.visible=false; npcGroup.add(sweatDrop);
+
+// 毁灭博士形态：金属面具 + 绿色兜帽 + 披风
+const maskMesh=new THREE.Group(); maskMesh.visible=false;
+maskMesh.add(box(1.1,.72,.22,mat(0x94a3b8,{metalness:.85,roughness:.25}),-2.4,4.58,-.32));
+maskMesh.add(box(.12,.45,.1,mat(0xcbd5e1,{metalness:.9}),-2.4,4.5,-.2));
+maskMesh.add(box(.34,.06,.04,new THREE.MeshBasicMaterial({color:0xef4444}),-2.57,4.66,-.2));
+maskMesh.add(box(.34,.06,.04,new THREE.MeshBasicMaterial({color:0xef4444}),-2.23,4.66,-.2));
+maskMesh.add(box(1.28,.28,.95,mat(0x166534),-2.4,5.05,-.82));
+npcGroup.add(maskMesh);
+const capeMesh=new THREE.Group(); capeMesh.visible=false;
+capeMesh.add(box(1.85,2.2,.1,mat(0x7f1d1d),-2.4,3.0,-1.45));
+capeMesh.add(box(1.5,.3,.2,mat(0xfbbf24,{metalness:.6}),-2.4,4.0,-1.4));
+npcGroup.add(capeMesh);
+
+// 左臂（搭在桌面上的吸血手臂）：袖子 + 肘 + 前臂 + 完整五指手掌
+// 左臂：从左肩向前伸到键盘右侧
+const armMesh=cyl(.19,.16,.85,hoodieMat,-1.82,3.42,-.46);
+armMesh.rotation.x=-.72; npcGroup.add(armMesh);
+npcGroup.add(sph(.19,hoodieMat,-1.82,3.08,-.12));
+const forearm=cyl(.13,.11,.72,skinMat,-1.92,2.94,.26);
+forearm.rotation.x=-1.42; npcGroup.add(forearm);
+const leftHand=makeHand(-1); leftHand.position.set(-2.02,2.87,.75); leftHand.rotation.y=-Math.PI/2-.1; npcGroup.add(leftHand);
+npcGroup.add(box(.16,.16,.16,mat(0x1d4ed8),-1.85,2.96,-.02)); // 袖口
+
+// 右臂（攻击手臂）：肩→肘固定，肘→手掌动态连接，永不「断手」
+npcGroup.add(sph(.23,hoodieMat,-2.98,3.8,-.78));
+const rightUpper=cyl(.19,.16,.85,hoodieMat,-2.96,3.42,-.46);
+rightUpper.rotation.x=-.72; npcGroup.add(rightUpper);
+const rightElbow=sph(.18,hoodieMat,-2.96,3.08,-.12); npcGroup.add(rightElbow);
+const rightForearm=cyl(.14,.12,1,hoodieMat,0,0,0); gamerRig.add(rightForearm);
 // 可动手部（拍击 / 电蚊拍 / 喷雾器）
-const handGroup=new THREE.Group(); handGroup.position.set(-.2,3.2,.5); scene.add(handGroup);
-const palm=new THREE.Mesh(new THREE.SphereGeometry(.28,12,10), mat(0xf1c27d)); handGroup.add(palm);
+const handGroup=new THREE.Group(); handGroup.position.set(-2.78,2.87,.75); gamerRig.add(handGroup);
+const palm=makeHand(1); palm.scale.setScalar(1.15); handGroup.add(palm);
 const racketGroup=new THREE.Group(); racketGroup.visible=false; handGroup.add(racketGroup);
 racketGroup.add(box(.08,1.3,.08,mat(0x334155),0,.75,0));
 const racketHead=new THREE.Mesh(new THREE.BoxGeometry(.95,1.1,.06), new THREE.MeshBasicMaterial({color:0x7dd3fc,wireframe:true}));
 racketHead.position.set(0,1.6,0); racketGroup.add(racketHead);
 const sprayCan=box(.26,.55,.26,mat(0x22c55e),0,.3,0); sprayCan.visible=false; handGroup.add(sprayCan);
 
+// 吸血区提示框
+const feedFrame=new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1.6,.5,.9)),
+  new THREE.LineBasicMaterial({color:0x38bdf8}));
+feedFrame.position.set(-2.4,2.93,.35); npcGroup.add(feedFrame);
+const feedLabel=labelSprite('🩸 可吸血','#38bdf8',1.5); feedLabel.position.set(-2.4,3.45,.4); gamerRig.add(feedLabel);
+
 // 台词气泡
 const bubbleCanvas=document.createElement('canvas'); bubbleCanvas.width=512; bubbleCanvas.height=110;
 const bubbleCtx=bubbleCanvas.getContext('2d');
 const bubbleTex=new THREE.CanvasTexture(bubbleCanvas); bubbleTex.encoding=THREE.sRGBEncoding;
 const bubbleSprite=new THREE.Sprite(new THREE.SpriteMaterial({map:bubbleTex,transparent:true,depthTest:false}));
-bubbleSprite.scale.set(2.2,.48,1); bubbleSprite.position.set(-1.3,5.95,.5); scene.add(bubbleSprite);
+bubbleSprite.scale.set(2.2,.48,1); bubbleSprite.position.set(-2.4,5.95,.2); gamerRig.add(bubbleSprite);
 let shownQuote='';
 function drawBubble(txt){
   if(txt===shownQuote) return; shownQuote=txt;
@@ -542,10 +724,21 @@ const LEVELS=[
 ];
 // 碰撞体
 const ROOM=AABB(-8.8,.25,-5.7,8.8,8.6,5.7);
-const MONITOR_B=AABB(-.65,3.5,-.98,2.85,5.9,-.62);
-const DESK_B=AABB(-2.0,2.45,-1.72,8.0,2.74,1.72);
-const NPC_BODY_B=AABB(-3.05,2.15,-1.32,-1.75,4.05,-.38);
-const NPC_HEAD_B=AABB(-3.0,3.95,-1.45,-1.8,5.15,-.25);
+function xformAABB(r,rig){
+  rig.updateMatrixWorld(true);
+  const pts=[];
+  for(const x of [r.x1,r.x2])for(const y of [r.y1,r.y2])for(const z of [r.z1,r.z2])
+    pts.push(new THREE.Vector3(x,y,z).applyMatrix4(rig.matrixWorld));
+  return AABB(Math.min(...pts.map(p=>p.x)),Math.min(...pts.map(p=>p.y)),Math.min(...pts.map(p=>p.z)),
+              Math.max(...pts.map(p=>p.x)),Math.max(...pts.map(p=>p.y)),Math.max(...pts.map(p=>p.z)));
+}
+const MONITOR_B=xformAABB(AABB(-1.75,-1.2,-.15,1.75,1.2,.15),monitorRig);
+const DESK_PARTS=[
+  AABB(-2.0,2.45,-1.72,8.0,2.74,.28), AABB(.8,2.45,.28,8.0,2.74,1.72),
+  AABB(-2.0,2.45,.28,-1.6,2.74,1.72)
+];
+const NPC_BODY_B=xformAABB(AABB(-3.05,2.15,-1.32,-1.75,4.05,-.38),gamerRig);
+const NPC_HEAD_B=xformAABB(AABB(-3.0,3.95,-1.45,-1.8,5.15,-.25),gamerRig);
 const CASE_WALLS=[
   AABB(4.44,6.48,-1.66,7.56,6.68,1.66), AABB(4.44,2.52,-1.66,7.56,2.72,1.66),
   AABB(7.38,2.52,-1.66,7.58,6.68,1.66), AABB(4.44,2.52,1.52,7.56,6.68,1.68),
@@ -555,9 +748,9 @@ const CASE_WALLS=[
 ];
 const CASE_IN=AABB(4.62,2.72,-1.52,7.38,6.48,1.52);
 const SHORT=AABB(5.1,3.32,-.62,6.52,3.66,.62);
-const FEED=AABB(-1.5,2.72,-.1,.1,3.18,.8);
+const FEED=xformAABB(AABB(-3.1,2.72,-.2,-1.85,3.18,.85),gamerRig);
 const SMOKE=AABB(-8.25,2.3,-.9,-6.15,6.4,.9);
-const SOLIDS=[MONITOR_B,DESK_B,NPC_BODY_B,NPC_HEAD_B,...CASE_WALLS];
+const SOLIDS=[MONITOR_B,...DESK_PARTS,NPC_BODY_B,NPC_HEAD_B,...CASE_WALLS];
 
 /* ---------------- 音效 ---------------- */
 let AC=null,muted=false,buzzOsc=null,buzzGain=null;
@@ -614,13 +807,16 @@ function resetGame(){
   maskMesh.visible=false; capeMesh.visible=false;
   bodyMesh.material.color.setHex(0x2563eb);
   armMesh.material.color.setHex(0x2563eb);
-  eyeL.position.set(-2.6,4.58,-.32); eyeR.position.set(-2.2,4.58,-.32);
+    eyeL.position.set(-2.6,4.6,-.32); eyeR.position.set(-2.2,4.6,-.32);
+  browL.rotation.z=-.06; browR.rotation.z=.06; mouthMesh.scale.y=1; sweatDrop.visible=false;
+  handGroup.position.set(-2.78,2.87,.75); racketGroup.visible=sprayCan.visible=false;
+
   moGroup.position.set(m.x,m.y,m.z); moGroup.visible=false;
   lastDrawnGpu=-1; drawMonitor();
   npc.quote=LEVELS[0].quote; shownQuote=''; drawBubble(npc.quote);
   for(const p of particles){scene.remove(p.m);p.m.material.dispose();} particles=[];
   swatTele.visible=sprayCone.visible=trajectory.visible=arcTele.visible=slipperGroup.visible=false;
-  handGroup.position.set(-.2,3.2,.5); racketGroup.visible=sprayCan.visible=false;
+  handGroup.position.set(-2.78,2.87,.75); racketGroup.visible=sprayCan.visible=false;
   swatLight.intensity=0; shortLight.intensity=0; monitorLight.intensity=.3;
   clearKeys(); lookQueue.length=0;
   $('toasts').innerHTML=''; mode='playing'; hideOverlay();
@@ -710,21 +906,21 @@ function updateNPC(dt){
     } else if(a.phase==='active'){
       if(a.type==='swat'){
         const p=clamp(a.t/.22,0,1);
-        handGroup.position.set(THREE.MathUtils.lerp(-.2,a.tx,p),THREE.MathUtils.lerp(3.2,a.ty,p),THREE.MathUtils.lerp(.5,a.tz,p));
+        setHandWorld(THREE.MathUtils.lerp(-.2,a.tx,p),THREE.MathUtils.lerp(3.2,a.ty,p),THREE.MathUtils.lerp(.5,a.tz,p));
         if(!a.hitDone&&a.t<=.2){
           if(d3(m,{x:a.tx,y:a.ty,z:a.tz})<1.45){a.hitDone=true;damageMosquito(34+level*5,'被巴掌拍死');}
         }
-        if(a.t>=.3){handGroup.position.set(-.2,3.2,.5);npc.action=null;npc.cd=L.swatCD*(1-npc.alert*.0025)+rand(.1,.5);}
+        if(a.t>=.3){handGroup.position.set(-2.78,2.87,.75);npc.action=null;npc.cd=L.swatCD*(1-npc.alert*.0025)+rand(.1,.5);}
       } else if(a.type==='racket'){
         const p=clamp(a.t/.6,0,1),ang=-1.2+p*2.4;
         const hx=-.4+Math.cos(ang)*2.6, hy=3.3+Math.sin(ang)*2.2, hz=clamp(m.z,-1.5,1.6);
-        handGroup.position.set(hx,hy,hz);
+        setHandWorld(hx,hy,hz);
         racketGroup.visible=true; racketGroup.rotation.z=ang-Math.PI/2;
         if(d3(m,{x:hx,y:hy+1.0,z:hz})<1.15){damageMosquito(28+level*4,'被电蚊拍电死');sfx.zap();burst(hx,hy+1,hz,'#7dd3fc',8,3);}
-        if(a.t>=.6){racketGroup.visible=false;handGroup.position.set(-.2,3.2,.5);npc.action=null;npc.cd=L.swatCD*1.05+rand(.2,.7);}
+        if(a.t>=.6){racketGroup.visible=false;handGroup.position.set(-2.78,2.87,.75);npc.action=null;npc.cd=L.swatCD*1.05+rand(.2,.7);}
       } else if(a.type==='spray'){
         const p=clamp(a.t/1.25,0,1);
-        const origin={x:-.2,y:3.2,z:.5};
+        gamerRig.updateMatrixWorld(true);const hw=handGroup.getWorldPosition(new THREE.Vector3());const origin={x:hw.x,y:hw.y,z:hw.z};
         const dir=new THREE.Vector3(m.x-origin.x,m.y-origin.y,m.z-origin.z).normalize();
         const target=origin; a.aim=dir;
         sprayCone.visible=true;
@@ -765,7 +961,7 @@ function update(dt){
     p.vx*=.96;p.vy*=.96;p.vz*=.96;p.life-=dt;p.m.material.opacity=clamp(p.life/p.max,0,1);
     if(p.life<=0){scene.remove(p.m);p.m.material.dispose();particles.splice(i,1);}
   }
-  fan1.rotation.y+=dt*9; fan2.rotation.y+=dt*9; cpuFan.rotation.y+=dt*6;
+  fan1.rotation.y+=dt*9; fan2.rotation.y+=dt*9; cpuFan.rotation.y+=dt*6; psuFan.rotation.z+=dt*5; for(const cf of caseFans) cf.rotation.z+=dt*4;
   // 蚊香烟雾粒子
   if(Math.random()<dt*14) burst(-7.2+rand(-.3,.3),2.35,rand(-.3,.3),'#a7f3d0',1,.9);
   // 显示器花屏随损坏度更新
@@ -929,6 +1125,36 @@ function update(dt){
 
 /* ---------------- 3D 视觉同步 ---------------- */
 function syncVisuals(dt){
+  // 老杜空闲动作：正常时双手噼里啪啦打游戏；显卡花屏后停手抱头
+  const glitching=gpu>0.5;
+  if(!npc.action){
+    if(glitching){
+      handGroup.position.set(-2.4+Math.sin(playTime*3)*.04,4.52,-.82);   // 抱头
+      leftHand.position.set(-2.02,2.87,.75);
+      headMesh.rotation.z=Math.sin(playTime*5)*.06;
+    }else{
+      const t=playTime*12;
+      leftHand.position.set(-2.02+Math.sin(t*1.3)*.05,2.87+Math.max(0,Math.sin(t))*.045,.75+Math.cos(t*.7)*.04);
+      handGroup.position.set(-2.78+Math.cos(t)*.05,2.87+Math.max(0,Math.sin(t+1.7))*.045,.75+Math.sin(t*.9)*.04);
+      headMesh.rotation.z=Math.sin(playTime*4)*.025;
+    }
+    for(let i=0;i<keyCaps.length;i++) keyCaps[i].position.y=2.845-(Math.sin(playTime*12+i*1.7)>0.88?.035:0);
+  }
+  headMesh.position.y=4.58+Math.sin(playTime*8)*.012;
+  bodyMesh.rotation.x=glitching?.1:0;
+  // 右前臂动态连接肘部与手掌，保证攻击时双臂完整
+  const elbowPos=ELBOW_LOCAL;
+  const armVec=new THREE.Vector3().subVectors(handGroup.position,elbowPos);
+  const armLen=Math.max(.2,armVec.length());
+  rightForearm.position.copy(elbowPos).addScaledVector(armVec,.5);
+  rightForearm.scale.set(1,armLen,1);
+  rightForearm.quaternion.setFromUnitVectors(new THREE.Vector3(0,1,0),armVec.normalize());
+  // 老杜表情随警戒值变化
+  const angry=npc.alert>35||!!npc.action;
+  browL.rotation.z=angry?.32:-.06; browR.rotation.z=angry?-.32:.06;
+  mouthMesh.scale.y=angry?1.8:1;
+  sweatDrop.visible=npc.alert>50;
+
   moGroup.position.set(m.x,m.y,m.z);
   const sp=Math.hypot(m.vx,m.vy,m.vz);
   if(sp>.2){
